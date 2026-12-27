@@ -1,6 +1,5 @@
 import { FiCheckCircle, FiShield, FiUser } from 'react-icons/fi';
 import { Link } from 'react-router-dom';
-import AppNavbar from '../components/AppNavbar.jsx';
 import { useAuth } from '../context/authUtils.js';
 
 const ROLE_COPY = {
@@ -26,10 +25,7 @@ export default function RoleLandingPage() {
   const copy = ROLE_COPY[user?.role] || ROLE_COPY.citizen;
 
   return (
-    <div className="min-h-screen bg-civic-bg text-civic-text">
-      <AppNavbar />
-
-      <main className="max-w-3xl mx-auto px-4 sm:px-6 py-10">
+    <main className="max-w-3xl mx-auto px-4 sm:px-6 py-10">
         <div className="bg-civic-card border border-civic-border rounded-xl p-6 sm:p-8 space-y-5">
           <div className="flex items-start justify-between gap-4">
             <div>
@@ -74,6 +70,5 @@ export default function RoleLandingPage() {
           </div>
         </div>
       </main>
-    </div>
   );
 }

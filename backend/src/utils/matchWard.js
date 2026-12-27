@@ -9,17 +9,40 @@ const FALLBACK_WARD = {
   wardName: 'Mumbai (Unassigned)',
 };
 
+export const WARD_NAME_MAP = {
+  A: 'Colaba / Fort',
+  B: 'Dongri / Masjid Bunder',
+  C: 'Marine Lines / Bhuleshwar',
+  D: 'Grant Road / Malabar Hill',
+  E: 'Byculla / Mazgaon',
+  'F/N': 'Matunga / Sion',
+  'F/S': 'Parel / Sewri',
+  'G/N': 'Dadar / Mahim',
+  'G/S': 'Worli / Lower Parel',
+  'H/E': 'Santacruz East / Bandra East',
+  'H/W': 'Bandra West / Khar',
+  'K/E': 'Andheri East / Vile Parle East',
+  'K/W': 'Andheri West / Juhu',
+  L: 'Kurla',
+  'M/E': 'Chembur East / Mankhurd',
+  'M/W': 'Chembur West / Tilak Nagar',
+  N: 'Ghatkopar / Vikhroli',
+  'P/N': 'Malad',
+  'P/S': 'Goregaon',
+  'R/C': 'Borivali',
+  'R/N': 'Dahisar',
+  'R/S': 'Kandivali',
+  S: 'Bhandup / Powai',
+  T: 'Mulund',
+};
+
 let cachedFeatures = undefined;
 
 function resolveGeoJsonPath() {
   if (process.env.WARDS_GEOJSON_PATH) {
     return path.resolve(process.env.WARDS_GEOJSON_PATH);
   }
-  const frontendPath = path.resolve(__dirname, '../../../frontend/public/data/wards_mumbai.json');
-  if (fs.existsSync(frontendPath)) {
-    return frontendPath;
-  }
-  return path.resolve(__dirname, '../../../client/public/data/wards_mumbai.json');
+  return path.resolve(__dirname, '../../../frontend/public/data/wards_mumbai.geojson');
 }
 
 function loadWardFeatures() {
@@ -91,28 +114,13 @@ function featureContainsPoint(feature, point) {
 }
 
 function extractWardInfo(properties = {}) {
-  const wardCode =
-    properties.wardCode ||
-    properties.WARD_CODE ||
-    properties.CODE ||
-    properties.code ||
-    properties.WARD ||
-    properties.id ||
-    'UNKNOWN';
-
-  const wardName =
-    properties.wardName ||
-    properties.WARD_NAME ||
-    properties.NAME ||
-    properties.name ||
-    properties.ward ||
-    properties.WARD ||
-    'Mumbai Ward';
-
-  return {
-    wardCode: String(wardCode).trim(),
-    wardName: String(wardName).trim(),
-  };
+  const rawCode = properties.wardCode;
+  if (!rawCode) {
+    return { ...FALLBACK_WARD };
+  }
+  const wardCode = String(rawCode).trim();
+  const wardName = WARD_NAME_MAP[wardCode] || `Ward ${wardCode}`;
+  return { wardCode, wardName };
 }
 
 export function matchWard(coordinates) {

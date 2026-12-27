@@ -3,7 +3,6 @@ import { useForm } from 'react-hook-form';
 import { FiArrowLeft, FiLock, FiPhone, FiSave, FiShield, FiUser } from 'react-icons/fi';
 import { Link } from 'react-router-dom';
 import { getApiErrorMessage } from '../api/axios.js';
-import AppNavbar from '../components/AppNavbar.jsx';
 import { getRoleHomePath, useAuth } from '../context/authUtils.js';
 
 export default function ProfilePage() {
@@ -60,10 +59,7 @@ export default function ProfilePage() {
   }
 
   return (
-    <div className="min-h-screen bg-civic-bg text-civic-text">
-      <AppNavbar />
-
-      <main className="max-w-3xl mx-auto px-4 sm:px-6 py-8 space-y-6">
+    <main className="max-w-3xl mx-auto px-4 sm:px-6 py-8 space-y-6">
         <div className="flex items-center justify-between gap-4">
           <div>
             <Link
@@ -240,6 +236,5 @@ export default function ProfilePage() {
           </form>
         </section>
       </main>
-    </div>
   );
 }

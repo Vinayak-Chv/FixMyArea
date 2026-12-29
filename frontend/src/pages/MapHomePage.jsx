@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   FiChevronDown,
   FiChevronUp,
+  FiCrosshair,
   FiFilter,
   FiLayers,
   FiPlus,
@@ -10,6 +11,8 @@ import {
   FiX,
 } from 'react-icons/fi';
 import {
+  Circle,
+  CircleMarker,
   GeoJSON,
   MapContainer,
   Marker,
@@ -17,6 +20,7 @@ import {
   TileLayer,
   ZoomControl,
   useMap,
+  useMapEvents,
 } from 'react-leaflet';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import api, { getApiErrorMessage } from '../api/axios.js';
@@ -106,19 +110,35 @@ function buildInvertedMaskGeoJson(wardsGeoJson) {
   };
 }
 
-function MapViewportController({ wardsBounds, focusTarget }) {
+function createWardLabelIcon(code) {
+  return L.divIcon({
+    className: '',
+    iconSize: [44, 20],
+    iconAnchor: [22, 10],
+    html: `<span style="pointer-events:none;display:inline-flex;align-items:center;justify-content:center;padding:1px 5px;border-radius:4px;background:rgba(255,255,255,0.85);border:1px solid rgba(29,78,216,0.25);color:#1E3A8A;font-size:10px;font-weight:600;line-height:1.2;white-space:nowrap;">${code}</span>`,
+  });
+}
+
+function MapViewportController({ wardsBounds, focusTarget, onZoomChange }) {
   const map = useMap();
   const fittedRef = useRef(false);
 
+  useMapEvents({
+    zoomend: () => {
+      onZoomChange(map.getZoom());
+    },
+  });
+
   useEffect(() => {
     if (!wardsBounds || !wardsBounds.isValid()) return;
-    map.setMaxBounds(wardsBounds.pad(0.08));
-    map.setMinZoom(10);
+    map.setMaxBounds(wardsBounds.pad(0.05));
+    map.setMinZoom(11);
     if (!fittedRef.current && !focusTarget) {
       fittedRef.current = true;
-      map.fitBounds(wardsBounds, { padding: [20, 20] });
+      map.fitBounds(wardsBounds, { padding: [24, 24] });
+      onZoomChange(map.getZoom());
     }
-  }, [wardsBounds, focusTarget, map]);
+  }, [wardsBounds, focusTarget, map, onZoomChange]);
 
   useEffect(() => {
     if (!focusTarget) return;
@@ -172,6 +192,10 @@ export default function MapHomePage() {
 
   const [showWards, setShowWards] = useState(true);
   const [wardsGeoJson, setWardsGeoJson] = useState(null);
+  const [currentZoom, setCurrentZoom] = useState(12);
+  const [userLocation, setUserLocation] = useState(null);
+  const [locating, setLocating] = useState(false);
+  const initialGeoCheckedRef = useRef(false);
 
   const [selectedComplaint, setSelectedComplaint] = useState(null);
   const [votingId, setVotingId] = useState(null);
@@ -214,15 +238,85 @@ export default function MapHomePage() {
     };
   }, [showToast]);
 
-  const { wardsBounds, invertedMaskGeoJson } = useMemo(() => {
+  const { wardsBounds, invertedMaskGeoJson, wardCenters } = useMemo(() => {
     if (!wardsGeoJson) {
-      return { wardsBounds: null, invertedMaskGeoJson: null };
+      return { wardsBounds: null, invertedMaskGeoJson: null, wardCenters: [] };
+    }
+    const centers = [];
+    for (const feature of wardsGeoJson.features || []) {
+      const code = getWardCode(feature?.properties);
+      if (!code) continue;
+      const layer = L.geoJSON(feature);
+      const b = layer.getBounds();
+      if (b.isValid()) {
+        centers.push({ code, center: b.getCenter() });
+      }
     }
     return {
       wardsBounds: L.geoJSON(wardsGeoJson).getBounds(),
       invertedMaskGeoJson: buildInvertedMaskGeoJson(wardsGeoJson),
+      wardCenters: centers,
     };
   }, [wardsGeoJson]);
+
+  useEffect(() => {
+    if (
+      initialGeoCheckedRef.current ||
+      targetComplaintId ||
+      !wardsBounds ||
+      !wardsBounds.isValid() ||
+      !navigator.geolocation
+    ) {
+      return;
+    }
+    initialGeoCheckedRef.current = true;
+    let active = true;
+
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        if (!active) return;
+        const { latitude: lat, longitude: lng, accuracy } = pos.coords;
+        if (wardsBounds.contains([lat, lng])) {
+          setUserLocation({ lat, lng, accuracy: Math.min(accuracy || 60, 250) });
+          setFocusTarget({ center: [lat, lng], zoom: 15 });
+        }
+      },
+      () => {
+        // Fallback remains fitBounds(wardsBounds) handled by MapViewportController
+      },
+      { enableHighAccuracy: true, timeout: 7000, maximumAge: 60000 }
+    );
+
+    return () => {
+      active = false;
+    };
+  }, [wardsBounds, targetComplaintId]);
+
+  const handleLocateMe = useCallback(() => {
+    if (!navigator.geolocation) {
+      showToast('Geolocation is not supported by your browser');
+      return;
+    }
+
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setLocating(false);
+        const { latitude: lat, longitude: lng, accuracy } = pos.coords;
+        if (wardsBounds && wardsBounds.isValid() && !wardsBounds.contains([lat, lng])) {
+          showToast('Your location is outside the 24 Mumbai wards');
+          return;
+        }
+        setUserLocation({ lat, lng, accuracy: Math.min(accuracy || 60, 250) });
+        setFocusTarget({ center: [lat, lng], zoom: 16 });
+      },
+      () => {
+        setLocating(false);
+        showToast('Location permission denied or unavailable');
+      },
+      { enableHighAccuracy: true, timeout: 7000, maximumAge: 30000 }
+    );
+  }, [wardsBounds, showToast]);
 
   useEffect(() => {
     let active = true;
@@ -323,6 +417,7 @@ export default function MapHomePage() {
         <MapContainer
           center={MUMBAI_CENTER}
           zoom={12}
+          maxBoundsViscosity={0.85}
           zoomControl={false}
           style={{ height: '100%', width: '100%', backgroundColor: '#F8FAFC' }}
           className="z-0"
@@ -364,7 +459,11 @@ export default function MapHomePage() {
               },
             }}
           />
-          <MapViewportController wardsBounds={wardsBounds} focusTarget={focusTarget} />
+          <MapViewportController
+            wardsBounds={wardsBounds}
+            focusTarget={focusTarget}
+            onZoomChange={setCurrentZoom}
+          />
 
           {invertedMaskGeoJson && (
             <Pane name="wardsMask" style={{ zIndex: 350 }}>
@@ -374,7 +473,7 @@ export default function MapHomePage() {
                 style={{
                   stroke: false,
                   fillColor: '#F8FAFC',
-                  fillOpacity: 0.85,
+                  fillOpacity: 1,
                 }}
               />
             </Pane>
@@ -411,6 +510,47 @@ export default function MapHomePage() {
                       }
                     },
                   });
+                }}
+              />
+            </Pane>
+          )}
+
+          {showWards && currentZoom >= 13 && wardCenters.length > 0 && (
+            <Pane name="wardLabels" style={{ zIndex: 420 }}>
+              {wardCenters.map((w) => (
+                <Marker
+                  key={`label-${w.code}`}
+                  position={[w.center.lat, w.center.lng]}
+                  icon={createWardLabelIcon(w.code)}
+                  interactive={false}
+                />
+              ))}
+            </Pane>
+          )}
+
+          {userLocation && (
+            <Pane name="userLocationOverlay" style={{ zIndex: 610 }}>
+              <Circle
+                center={[userLocation.lat, userLocation.lng]}
+                radius={userLocation.accuracy}
+                interactive={false}
+                pathOptions={{
+                  color: '#1D4ED8',
+                  weight: 1,
+                  opacity: 0.35,
+                  fillColor: '#3B82F6',
+                  fillOpacity: 0.12,
+                }}
+              />
+              <CircleMarker
+                center={[userLocation.lat, userLocation.lng]}
+                radius={6}
+                interactive={false}
+                pathOptions={{
+                  color: '#FFFFFF',
+                  weight: 2,
+                  fillColor: '#1D4ED8',
+                  fillOpacity: 1,
                 }}
               />
             </Pane>
@@ -532,6 +672,17 @@ export default function MapHomePage() {
           {toast}
         </div>
       )}
+
+      <button
+        type="button"
+        aria-label="Locate me"
+        title="Locate me"
+        disabled={locating}
+        onClick={handleLocateMe}
+        className="absolute bottom-20 right-5 z-[1000] inline-flex items-center justify-center w-10 h-10 rounded-full bg-civic-card border border-civic-border text-civic-primary hover:bg-slate-50 shadow-md cursor-pointer disabled:opacity-60 transition-colors"
+      >
+        <FiCrosshair className={`w-4 h-4 ${locating ? 'animate-pulse' : ''}`} />
+      </button>
 
       <button
         type="button"

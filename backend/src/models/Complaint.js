@@ -71,6 +71,20 @@ const complaintSchema = new mongoose.Schema(
       trim: true,
       default: '',
     },
+    images: {
+      type: [
+        {
+          _id: false,
+          url: { type: String, required: true, trim: true },
+          publicId: { type: String, trim: true, default: '' },
+        },
+      ],
+      default: [],
+      validate: {
+        validator: (arr) => Array.isArray(arr) && arr.length <= 5,
+        message: 'A maximum of 5 images is allowed per complaint',
+      },
+    },
     meTooUsers: [
       {
         type: mongoose.Schema.Types.ObjectId,

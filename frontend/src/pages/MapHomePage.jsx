@@ -25,6 +25,7 @@ import {
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import api, { getApiErrorMessage } from '../api/axios.js';
 import ErrorBoundary from '../components/ErrorBoundary.jsx';
+import ReportIssueSheet from '../components/ReportIssueSheet.jsx';
 import { CATEGORIES, STATUS_META, WARDS } from '../constants/civic.js';
 import { useAuth } from '../context/authUtils.js';
 
@@ -198,6 +199,7 @@ export default function MapHomePage() {
   const initialGeoCheckedRef = useRef(false);
 
   const [selectedComplaint, setSelectedComplaint] = useState(null);
+  const [reportOpen, setReportOpen] = useState(false);
   const [votingId, setVotingId] = useState(null);
   const [toast, setToast] = useState('');
   const [useFallbackTiles, setUseFallbackTiles] = useState(false);
@@ -686,12 +688,34 @@ export default function MapHomePage() {
 
       <button
         type="button"
-        onClick={() => showToast('Coming in Slice 3')}
+        onClick={() => {
+          if (!isAuthenticated) {
+            showToast('Please sign in to report an issue');
+            navigate('/login');
+            return;
+          }
+          setReportOpen(true);
+        }}
         className="absolute bottom-6 right-5 z-[1000] inline-flex items-center gap-2 rounded-full bg-civic-primary hover:bg-civic-primary-hover text-white font-semibold text-sm px-5 py-3 shadow-lg cursor-pointer transition-colors"
       >
         <FiPlus className="w-4 h-4 text-white" />
         <span>Report</span>
       </button>
+
+      {reportOpen && (
+        <ReportIssueSheet
+          onClose={() => setReportOpen(false)}
+          onCreated={(newComplaint) => {
+            if (newComplaint) {
+              setComplaints((prev) => [newComplaint, ...prev]);
+            }
+          }}
+          onViewOnMap={(ticketId) => {
+            setReportOpen(false);
+            navigate(`/?complaintId=${ticketId}`);
+          }}
+        />
+      )}
 
       {activeSelected && (
         <div className="absolute bottom-4 left-4 right-28 sm:left-5 sm:right-auto sm:w-96 z-[1001] bg-civic-card border border-civic-border rounded-xl shadow-md p-4">

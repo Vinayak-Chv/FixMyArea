@@ -18,6 +18,11 @@ const nearbyQuerySchema = z.object({
   category: z.enum(COMPLAINT_CATEGORIES).optional(),
 });
 
+const imageItemSchema = z.object({
+  url: z.string().trim().url('Invalid image URL'),
+  publicId: z.string().trim().optional().default(''),
+});
+
 const createComplaintSchema = z.object({
   category: z.enum(COMPLAINT_CATEGORIES),
   description: z
@@ -33,6 +38,7 @@ const createComplaintSchema = z.object({
     .url('Invalid photo URL')
     .optional()
     .or(z.literal('')),
+  images: z.array(imageItemSchema).max(5, 'Maximum 5 images allowed').optional(),
 });
 
 router.get('/', async (req, res, next) => {
@@ -109,8 +115,17 @@ router.get('/nearby', async (req, res, next) => {
 
 router.post('/', requireAuth, validate(createComplaintSchema), async (req, res, next) => {
   try {
-    const { category, description, lng, lat, photoUrl } = req.body;
+    const { category, description, lng, lat, photoUrl, images } = req.body;
     const { wardCode, wardName } = matchWard([lng, lat]);
+
+    if (!wardCode || wardCode === 'UNKNOWN') {
+      return res.status(422).json({
+        message: "Location is outside Mumbai's 24 administrative wards",
+      });
+    }
+
+    const normalizedImages = Array.isArray(images) ? images : [];
+    const primaryPhotoUrl = normalizedImages[0]?.url || photoUrl || '';
 
     const complaint = await Complaint.create({
       category,
@@ -122,7 +137,8 @@ router.post('/', requireAuth, validate(createComplaintSchema), async (req, res, 
       },
       wardCode,
       wardName,
-      photoUrl: photoUrl || '',
+      photoUrl: primaryPhotoUrl,
+      images: normalizedImages,
       dueAt: new Date(Date.now() + SLA_DAYS_MS),
       attemptCount: 1,
       createdBy: req.user._id,
